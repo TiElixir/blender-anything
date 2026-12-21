@@ -96,6 +96,7 @@ If the far side of a room uses the same tiles but the run between is hidden, its
 - **A real point, not an outline.** The edge of a round vase is a different part of the vase in every frame. Mark where it touches the table.
 - Not a reflection, a shadow or anything that moved.
 - From sharp frames. Motion blur costs more than a skipped frame.
+- Read from a close-up when the thing is only a few pixels wide: `frames.py crop` prints full-frame pixel numbers, so nothing needs converting.
 - Spread over the picture, near and far, not bunched in the middle.
 - The same name always means the same physical spot. Two identical sockets swapped between frames is the classic mistake.
 
