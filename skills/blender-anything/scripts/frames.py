@@ -19,6 +19,7 @@ def extract(a):
     os.makedirs(a.dir, exist_ok=True)
     j = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_format', '-show_streams', '-of', 'json', a.video], capture_output=True, text=True, check=True).stdout)
     v = next(s for s in j['streams'] if s['codec_type'] == 'video')
+    for f in glob.glob(os.path.join(a.dir, 'f_*.jpg')): os.remove(f)
     # round=up: frame k is the one at (k - 1) / fps seconds. ffmpeg's default hands back a frame about 0.1 s later.
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', a.video, '-vf', f'fps={a.fps}:round=up', '-q:v', '2', os.path.join(a.dir, 'f_%03d.jpg')], check=True)
     n = len(glob.glob(os.path.join(a.dir, 'f_*.jpg'))); im = load(a.dir, 1)

@@ -3,15 +3,18 @@
     blender -b room.blend -P render_views.py -- OUT_DIR --frames 4,13,67 --scale 0.5 --samples 96
     blender -b room.blend -P render_views.py -- RAW_DIR --scale 0.25 --samples 64 --raw    # for fit_look.py
 
---raw skips exposure and haze and writes linear light (.npy). Never saves the .blend.
+--raw skips exposure and haze and writes linear light (.npy), after removing the r_*.npy an earlier run left in RAW_DIR.
+Never saves the .blend.
 """
-import argparse, os, sys
+import argparse, glob, os, sys
 import bpy, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import scale_haze, use_gpu
 
 p = argparse.ArgumentParser(); p.add_argument('out'); p.add_argument('--frames', default='all'); p.add_argument('--scale', type=float, default=.5); p.add_argument('--samples', type=int, default=96); p.add_argument('--raw', action='store_true')
 a = p.parse_args(sys.argv[sys.argv.index('--') + 1:]); out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True); s = bpy.context.scene; print('device', use_gpu())
+if a.raw:
+    for f in glob.glob(os.path.join(out, 'r_*.npy')): os.remove(f)
 want = None if a.frames == 'all' else {int(f) for f in a.frames.split(',')}; s.cycles.samples = a.samples; s.render.resolution_percentage = round(a.scale * 100); s.animation_data_clear()
 for m in s.timeline_markers: m.camera = None
 for o in sorted((o for o in bpy.data.objects if o.type == 'CAMERA' and 'frame' in o.keys()), key=lambda o: o['frame']):

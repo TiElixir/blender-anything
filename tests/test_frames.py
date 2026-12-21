@@ -23,4 +23,20 @@ class Timing(unittest.TestCase):
     def test_two_a_second_from_twenty_four(self): self.check(24, 2)
 
 
+
+@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'needs ffmpeg')
+class Rerun(unittest.TestCase):
+    def test_fewer_frames_leave_no_old_ones(self):
+        with tempfile.TemporaryDirectory() as d:
+            clip = os.path.join(d, 'clip.mp4'); out = os.path.join(d, 'f')
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=24:duration=3', '-pix_fmt', 'yuv420p', clip], check=True)
+            with contextlib.redirect_stdout(io.StringIO()): frames.extract(argparse.Namespace(video=clip, dir=out, fps=4))
+            self.assertEqual(len(os.listdir(out)), 12)
+            open(os.path.join(out, 'notes.txt'), 'w').close()
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said): frames.extract(argparse.Namespace(video=clip, dir=out, fps=2))
+            self.assertEqual(sorted(os.listdir(out)), [f'f_{k:03d}.jpg' for k in range(1, 7)] + ['notes.txt'])
+            self.assertTrue(said.getvalue().startswith('6 frames'), said.getvalue())
+
+
 if __name__ == '__main__': unittest.main()
