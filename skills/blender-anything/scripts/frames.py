@@ -8,21 +8,29 @@
 
 Needs ffmpeg/ffprobe on PATH, and Pillow.
 """
-import argparse, glob, json, os, subprocess
+import argparse, json, os, re, shutil, subprocess, tempfile
 from PIL import Image, ImageDraw
 
 
 def load(d, n): return Image.open(os.path.join(d, f'f_{int(n):03d}.jpg')).convert('RGB')
 
 
+def frame_files(d): return [f for f in os.listdir(d) if re.fullmatch(r'f_\d{3,}\.jpg', f)]
+
+
 def extract(a):
     os.makedirs(a.dir, exist_ok=True)
     j = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_format', '-show_streams', '-of', 'json', a.video], capture_output=True, text=True, check=True).stdout)
     v = next(s for s in j['streams'] if s['codec_type'] == 'video')
-    for f in glob.glob(os.path.join(a.dir, 'f_*.jpg')): os.remove(f)
-    # round=up: frame k is the one at (k - 1) / fps seconds. ffmpeg's default hands back a frame about 0.1 s later.
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', a.video, '-vf', f'fps={a.fps}:round=up', '-q:v', '2', os.path.join(a.dir, 'f_%03d.jpg')], check=True)
-    n = len(glob.glob(os.path.join(a.dir, 'f_*.jpg'))); im = load(a.dir, 1)
+    new = tempfile.mkdtemp(prefix='.extract_', dir=a.dir)
+    try:
+        # round=up: frame k is the one at (k - 1) / fps seconds. ffmpeg's default hands back a frame about 0.1 s later.
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', a.video, '-vf', f'fps={a.fps}:round=up', '-q:v', '2', os.path.join(new, 'f_%03d.jpg')], check=True)
+        for f in frame_files(a.dir): os.remove(os.path.join(a.dir, f))
+        for f in os.listdir(new): os.replace(os.path.join(new, f), os.path.join(a.dir, f))
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+    n = len(frame_files(a.dir)); im = load(a.dir, 1)
     print(f"{n} frames, {im.width}x{im.height} after rotation, {float(j['format']['duration']):.1f}s, colour transfer {v.get('color_transfer')}")
     print('filmed (UTC, convert to local time before assuming daylight):', j['format'].get('tags', {}).get('creation_time', 'unknown'))
 
@@ -35,7 +43,7 @@ def tile(ims, cols, gap=4):
 
 def sheet(a):
     out = []
-    for n in range(1, len(glob.glob(os.path.join(a.dir, 'f_*.jpg'))) + 1, a.every):
+    for n in range(1, len(frame_files(a.dir)) + 1, a.every):
         i = load(a.dir, n); i.thumbnail((a.width, a.width * 2)); ImageDraw.Draw(i).text((4, 4), f'#{n}', fill=(255, 255, 0)); out.append(i)
     per = a.cols * 3
     for p in range(0, len(out), per):
