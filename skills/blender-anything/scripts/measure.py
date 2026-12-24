@@ -28,9 +28,14 @@ class Scene:
     def ray(self, frame, p): return ray(self.f, self.k1, self.size, *self.cam[frame], p)
 
     def tri(self, name, obs):
-        R = [self.ray(f, p) for f, p in obs.items()]; w = np.ones(len(R)); X = None
+        R = [self.ray(f, p) for f, p in obs.items()]; w = np.ones(len(R))
+        # Work near the cameras. A fixed diagonal penalty would pull distant measurements towards world zero.
+        origins = np.array([o for o, _ in R]); center = origins.mean(axis=0)
+        projectors = np.array([np.eye(3) - np.outer(d, d) for _, d in R])
         for _ in range(8):                                                    # reweighted, so one bad mark cannot drag the answer
-            A = sum(k * (np.eye(3) - np.outer(d, d)) for k, (_, d) in zip(w, R)); X = np.linalg.solve(A + 1e-9 * np.eye(3), sum(k * (np.eye(3) - np.outer(d, d)) @ o for k, (o, d) in zip(w, R)))
+            A = np.sqrt(w)[:, None, None] * projectors
+            b = np.einsum('nij,nj->ni', A, origins - center)
+            X = center + np.linalg.lstsq(A.reshape(-1, 3), b.ravel(), rcond=None)[0]
             e = np.array([np.linalg.norm(self.px(f, X) - np.array(p, float)) for f, p in obs.items()]); w = 1 / np.sqrt(1 + (e / 4) ** 2) / np.array([max(.1, np.linalg.norm(X - o)) ** 2 for o, _ in R])
         a = max((math.degrees(math.acos(np.clip(p[1] @ q[1], -1, 1))) for p in R for q in R), default=0)
         print(f'{name:20s} {np.round(X, 3)}  miss px {np.round(e, 1)}  ray angle {a:.0f} deg' + ('  WEAK DEPTH' if a < 5 else '')); return X
