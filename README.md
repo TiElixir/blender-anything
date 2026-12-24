@@ -66,11 +66,13 @@ Other agents that read `SKILL.md` folders can use `skills/blender-anything` dire
 > [!TIP]
 > No video to hand? Clone the repository and try a sample: *"Rebuild examples/courtyard/clip.mp4 in Blender. The paving slabs are 80 by 50 cm."*
 
-## Desktop app
+## Also on Halfdesk
 
 https://github.com/user-attachments/assets/becd6399-a0c3-4e10-a7ce-3d5a4937fc26
 
-Prefer a window over the terminal? The free [desktop app](https://halfdesk.io/suites/blender-anything?ref=repo-blender-anything) runs `blender-anything` for you. Drop a phone video, name one known size, compare the video and the Blender render side by side, measure in 3D with measured, estimated or guessed labels, and open the `.blend` in Blender.
+Prefer a window over the terminal? [Halfdesk](https://halfdesk.io/suites/blender-anything?ref=repo-blender-anything) makes a free third-party desktop app that runs `blender-anything` for you. Drop a phone video, name one known size, compare the video and the Blender render side by side, measure in 3D with measured, estimated or guessed labels, and open the `.blend` in Blender.
+
+The app is made and maintained by Halfdesk, not by this project, and the two are not affiliated. Please report problems with it to [its own repository](https://github.com/ArtKeyAi/halfdesk-blender-anything).
 
 [![Add to Halfdesk](https://halfdesk.io/add-to-halfdesk.svg)](https://halfdesk.io/add/blender-anything)
 
