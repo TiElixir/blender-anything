@@ -293,7 +293,14 @@ def prepare(a):
         if ',' in p: now = float(np.linalg.norm(np.array(p.split(','), float) - np.array(q.split(','), float)))
         else:
             if p not in S or q not in S: sys.exit(f'--known: no surface "{p}" or "{q}" (have {", ".join(S)})')
-            hit = [r for r in pairs if {r['a'], r['b']} == {p, q}]; now = hit[0]['value'] if hit else abs(S[p]['d'] + S[q]['d'])
+            hit = [r for r in pairs if {r['a'], r['b']} == {p, q}]
+            if hit: now = hit[0]['value']
+            else:
+                # Compare offsets along the same normal, even for two surfaces facing the same way.
+                dot = S[p]['n'] @ S[q]['n']
+                if abs(dot) < .97: sys.exit('--known: choose parallel surfaces or give two points')
+                now = abs(S[p]['d'] - np.sign(dot) * S[q]['d'])
+        if now == 0: sys.exit('--known: the two references have zero separation')
         s = float(value) / now; to_scale = True
     A, t, P, cell = A * s, t * s, P * s, cell * s
     for q in S.values(): q.update(d=q['d'] * s, z=q['z'] * s, height=q['height'] * s, area=q['area'] * s * s, lo=q['lo'] * s, hi=q['hi'] * s)
