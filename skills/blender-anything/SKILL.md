@@ -55,6 +55,7 @@ View the sheets, then single frames at full size. Work out:
 - **When it was filmed.** `extract` prints the UTC time; convert it. A clip from 4:47 in the morning has no sun in it, however bright it looks.
 - **What lights it.** Follow shadows back to their source. Often one lamp does nearly everything.
 - **The surfaces**, as a plan: ground, walls, facades, roofs. Rough sizes are fine. Do not assume right angles.
+- **Loose cloth**: clothes on the floor, a bed or a chair, clothes on hooks, hangers or a line, towels, blankets. List every piece, with what holds it up and where it touches. These get simulated, not modelled (step 5).
 - **Something of known size**: tiles, bricks, paving, a door (about 2.0 to 2.1 m), a car, an A4 sheet.
 - **A 3D scan.** If the person has a LiDAR or photogrammetry scan, or a LiDAR phone to make one, use it: see "With a 3D scan" below.
 - **Any second source**: a floor plan, a satellite view, or a screenshot of a robot vacuum's map. If the place is a home, ask for one, and carry on with the video while you wait. Use it to check the solve, not to replace it, and work out its scale rather than trusting it. A vacuum map is drawn in square cells, often 5 cm: count pixels per cell to get its scale, and read a wall's angle from its staircase (one cell across for every three along is 18.4°). The outline is where the robot could drive, so furniture against a wall looks like wall.
@@ -111,6 +112,8 @@ Import `scripts/measure.py` from a short script (its docstring shows how) for an
 Write one Python scene script on top of `scripts/blender/kit.py` and re-run it from scratch each time. `examples/rebuild_example.py` in the repository shows the shape. Start with surfaces and large objects, render, and compare before adding detail. Then work through the frames area by area and add what is missing.
 
 Keep the rounds quick: render only the few frames that show what you changed, at `--scale 0.25` to `0.5`, and leave the full set for the end. Run long renders in the background and mark, measure or write the next part meanwhile. Run one Blender render at a time, because two share the same graphics memory.
+
+**Simulate loose cloth; do not sculpt it.** Every garment, towel or blanket you listed in step 1 gets a cloth simulation, so gravity makes the folds: `drape()` for what was dropped, `hang()` for what hangs. Do not stand in a lump, a box or a hand-shaped mesh for it. Place it from marks, compare it with a sharp frame, and change the settings and run it again until the outline, the length and the main folds agree. See "Clothes" in `references/light-and-materials.md`.
 
 Tag each object with how you know it:
 

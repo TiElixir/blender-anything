@@ -228,18 +228,35 @@ def daylight(elevation, azimuth, sun=4.0, sky=(.55, .72, 1.0), sky_strength=.6, 
 
 
 # ---------------------------------------------------------------- soft things (each call steps the timeline)
+def _sheet(c):
+    """Flat cloth of c['size'], cut to c['outline'] if there is one: corners as (u, v) in 0..1, v = 1 at the top."""
+    (w, h), res, P = c['size'], c.get('res', .012), c.get('outline'); nu, nv = int(w / res), int(h / res); at = lambda u, v: ((u - .5) * w, (v - .5) * h, 0)
+    if not P: return grid('_' + c['name'], at, nu, nv, c['mat'])
+    E = [(V(a), V(b)) for a, b in zip(P, [*P[1:], P[0]])]; inside = lambda u, v: sum((a.y > v) != (b.y > v) and u < a.x + (v - a.y) / (b.y - a.y) * (b.x - a.x) for a, b in E) % 2
+    F = [[(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)] for j in range(nv) for i in range(nu) if inside((i + .5) / nu, (j + .5) / nv)]
+    n = {}; ix = {}
+    for f in F:
+        for k in f: n[k] = n.get(k, 0) + 1; ix.setdefault(k, len(ix))
+    uv = []
+    for i, j in ix:                                                 # slide the cut edge onto the outline, or it shows as stairs
+        q = V((i / nu, j / nv))
+        if n[i, j] < 4: q = min((a + (b - a) * min(1, max(0, (q - a) @ (b - a) / (b - a).length_squared)) for a, b in E), key=lambda r: math.hypot((r.x - q.x) * w, (r.y - q.y) * h))
+        uv.append(tuple(q))
+    return mesh('_' + c['name'], [at(*q) for q in uv], [[ix[k] for k in f] for f in F], c['mat'], uv, True)
+
+
 def drape(cloths, lumps=(), solids=(), steps=72):
     """Drop flat cloths over small hidden lumps so gravity makes the folds. This reads as fabric; mounds made of
     noise read as rock, and heavily crumpled starts read as coral.
     cloths: dicts name, size (w, h), at (x, y), z (start height, just above the lumps), rot, mat, squeeze (.8),
-            ripple (.03), bend (.5), thick (.006). lumps: (x, y, z, rx, ry, rz, rot). solids: objects to land on."""
+            ripple (.03), bend (.5), thick (.006), outline (see _sheet; for a shirt or trousers). lumps: (x, y, z, rx, ry, rz, rot). solids: objects to land on."""
     tmp = mat('_tmp'); col = []; keep = _col[0]; collection('_sim')
     for i, l in enumerate(lumps): col.append(lump('_lump', l[:3], l[3:6], tmp, i, .12, 2, l[6] if len(l) > 6 else 0))
     for o in [*col, *solids]: o.modifiers.new('_hit', 'COLLISION'); o.collision.thickness_outer = .004; o.collision.cloth_friction = 10
     jobs = []
     for q, c in enumerate(cloths):
-        w, h = c['size']; res = c.get('res', .012); sq = c.get('squeeze', .82); rip = c.get('ripple', .03); R = M.Rotation(c.get('rot', 0), 3, 'Z')
-        o = grid('_' + c['name'], lambda u, v: ((u - .5) * w, (v - .5) * h, 0), int(w / res), int(h / res), c['mat']); o.shape_key_add(name='rest'); k = o.shape_key_add(name='start')
+        sq = c.get('squeeze', .82); rip = c.get('ripple', .03); R = M.Rotation(c.get('rot', 0), 3, 'Z')
+        o = _sheet(c); o.shape_key_add(name='rest'); k = o.shape_key_add(name='start')
         for i, p in enumerate(o.data.vertices):
             x, y, _ = p.co; s = R @ V(((x + .03 * noise.noise(V((x * 5, y * 5, q + 1)))) * sq, (y + .03 * noise.noise(V((x * 5, y * 5, q + 9)))) * sq, 0)); k.data[i].co = V((c['at'][0] + s.x, c['at'][1] + s.y, c['z'] + max(0, rip * (noise.fractal(V((x * 3.2, y * 3.2, q * 1.7)), 1, 2, 4) + .6))))
         k.value = 1; md = o.modifiers.new('Cloth', 'CLOTH'); s = md.settings; s.quality = 7; s.mass = .3; s.tension_stiffness = s.compression_stiffness = 12; s.shear_stiffness = 4; s.bending_stiffness = c.get('bend', .5); s.air_damping = 6; s.rest_shape_key = o.data.shape_keys.key_blocks['rest']
@@ -250,6 +267,44 @@ def drape(cloths, lumps=(), solids=(), steps=72):
         for v in me.vertices: v.co.x += dx; v.co.y += dy            # the drop slides cloth sideways; put it back where it was measured
         o = link(bpy.data.objects.new(c['name'], me)); s = o.modifiers.new('Solid', 'SOLIDIFY'); s.thickness = c.get('thick', .006); s.offset = 1; b = o.modifiers.new('Sub', 'SUBSURF'); b.levels = b.render_levels = 1; out.append((keep, o))
     for o in col: bpy.data.objects.remove(o, do_unlink=True)
+    for o in solids: o.modifiers.remove(o.modifiers['_hit'])
+    return _rehome(out)
+
+
+def hang(cloths, solids=(), steps=160):
+    """Hold cloths where the footage shows them held and let the rest fall. Nothing is moved afterwards.
+    cloths: dicts name, size (w, h), mat, normal (horizontal, the way the front faces), bend (.5), thick (.004), ripple (.015),
+            outline (see _sheet), and one of
+            pins: [((u, v), (x, y, z)), ...]  spots on the cloth and where they are held: one for a hook, two or more for pegs or a hanger
+            rail: (a, b, v, r)  folded over a bar or chair back from a to b, with the fold at height v of the cloth; r = its radius
+    Pins closer together than the cloth is wide make it sag or gather. solids: mesh objects it may touch, such as the wall or door."""
+    keep = _col[0]; collection('_sim'); jobs = []; S = bpy.context.scene; up = V((0, 0, 1))
+    for o in solids: o.modifiers.new('_hit', 'COLLISION'); o.collision.thickness_outer = .004; o.collision.cloth_friction = 10
+    for q, c in enumerate(cloths):
+        w, h = c['size']; n = V(c['normal']).normalized(); across = up.cross(n); rip = c.get('ripple', .015); o = _sheet(c); o.shape_key_add(name='rest'); start, held = o.shape_key_add(name='start'), o.shape_key_add(name='held'); hold = {}
+        uv = [(p.co.x / w + .5, p.co.y / h + .5) for p in o.data.vertices]; wave = [rip * noise.fractal(V((u * w * 5, v * h * 2, q * 3.1)), 1, 2, 3) for u, v in uv]
+        if 'rail' in c:
+            a, b, fold, r = c['rail']; a, b = V(a), V(b); mid = (a + b) / 2; along = (b - a).normalized(); along = along if along @ across > 0 else -along; n = along.cross(up).normalized()
+            for i, (u, v) in enumerate(uv):
+                d = (fold - v) * h; t = d / r; half = math.pi / 2; side = 1 if d > 0 else -1; far = max(0, abs(d) - half * r)      # over the bar, then down each side
+                out = n * (r * math.sin(max(-half, min(half, t)))) + up * (r * math.cos(max(-half, min(half, t)))) + n * (side * far * .06) - up * far
+                start.data[i].co = mid + along * ((u - .5) * w) + out + n * (wave[i] if far else 0)
+                if not far: hold[i] = mid + along * ((u - .5) * (b - a).length) + out
+        else:
+            P = [(V(k), V(x)) for k, x in c['pins']]; k0, x0 = sum((k for k, _ in P), V((0, 0))) / len(P), sum((x for _, x in P), V((0, 0, 0))) / len(P)
+            for i, (u, v) in enumerate(uv): start.data[i].co = x0 + across * ((u - k0.x) * w) + up * ((v - k0.y) * h) + n * wave[i]
+            for k, x in P:
+                near = sorted(range(len(uv)), key=lambda i: math.hypot((uv[i][0] - k.x) * w, (uv[i][1] - k.y) * h))[:5]; c0 = start.data[near[0]].co.copy()
+                for i in near: hold[i] = x + start.data[i].co - c0
+        for i in range(len(uv)): held.data[i].co = hold.get(i, start.data[i].co)
+        start.value = 1
+        for f, x in ((1, 0), (25, 1)): held.value = x; held.keyframe_insert('value', frame=f)                                       # bring the pins in gently
+        start.value = 1; start.keyframe_insert('value', frame=1); start.value = 0; start.keyframe_insert('value', frame=25)
+        g = o.vertex_groups.new(name='pins'); g.add(list(hold), 1, 'REPLACE'); md = o.modifiers.new('Cloth', 'CLOTH'); s = md.settings; s.quality = 8; s.mass = .3; s.tension_stiffness = s.compression_stiffness = 15; s.shear_stiffness = 5; s.bending_stiffness = c.get('bend', .5); s.air_damping = 5
+        s.vertex_group_mass = 'pins'; s.pin_stiffness = 1; s.rest_shape_key = o.data.shape_keys.key_blocks['rest']; t = md.collision_settings; t.distance_min = .006; t.friction = 14; t.use_self_collision = True; t.self_distance_min = .005; t.self_friction = 8; jobs.append((o, c))
+    out = []
+    for me, c in _run(jobs, steps):
+        o = link(bpy.data.objects.new(c['name'], me)); s = o.modifiers.new('Solid', 'SOLIDIFY'); s.thickness = c.get('thick', .004); s.offset = 0; b = o.modifiers.new('Sub', 'SUBSURF'); b.levels = b.render_levels = 1; out.append((keep, o))
     for o in solids: o.modifiers.remove(o.modifiers['_hit'])
     return _rehome(out)
 

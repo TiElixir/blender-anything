@@ -6,6 +6,7 @@ What worked and what did not, so you do not have to find out again.
 - [Colour](#colour)
 - [Textures](#textures)
 - [Cloth, cushions, fur](#cloth-cushions-fur)
+- [Clothes](#clothes)
 - [Blender notes](#blender-notes)
 
 ## Light
@@ -44,12 +45,52 @@ Match the size of a pattern before its detail. A curtain with the right spacing 
 | want | use | avoid |
 |---|---|---|
 | towel, blanket, dropped clothes | `drape()`: flat cloth over two to four small hidden lumps | mounds made from noise (reads as rock), starting very crumpled (reads as coral), heavy smoothing afterwards (reads as toffee) |
+| anything hanging: clothes on a hook, hanger or line, a towel on a rail | `hang()`: pinned where it is held, the rest falls | a flat or hand-shaped mesh; `drape()`, which moves the piece sideways after the drop |
 | cushion, pillow | `inflate()` with pressure about 1.2 | pressure above 3, which pulls the corners into points |
 | curtain | `curtain()` with the real number of folds | evenly repeated waves |
 | fleece, bath mat, plush | `fur()` with 4 to 12 mm strands | long strands, unless it is a long-haired rug |
 | soft bags | rounded lump, flattened at the base | cushions, which keep their horned corners |
 
 Simulated cloth slides as it lands. `drape()` moves each piece back to the position you measured.
+
+## Clothes
+
+Clothes lying about or hanging up are always simulated. For each piece:
+
+1. **Look** at it in the sharpest frame. What holds it up, what does it lie on, how far down does it reach, and which way do the big folds run?
+2. **Measure** the held spots (hook, pegs, ends of the hanger or rail) or, on the floor, the middle and the extent. Mark or triangulate them like anything else.
+3. **Cut** the flat garment with `outline`, corners as (u, v) from 0 to 1 with v = 1 at the top. A plain rectangle reads as a towel.
+4. **Simulate** with the real objects it touches in `solids`. They must be meshes, and `tube()` makes a curve.
+5. **Compare** a render with the frame, change one thing and run it again.
+
+```python
+SHIRT = [(.3, 0), (.7, 0), (.7, .62), (.9, .5), (1, .68), (.72, 1), (.58, 1), (.5, .95), (.42, 1), (.28, 1), (0, .68), (.1, .5), (.3, .62)]
+TROUSERS = [(0, 0), (.4, 0), (.5, .65), (.6, 0), (1, 0), (.92, 1), (.08, 1)]
+front = (0, -1, 0)                                  # horizontal, the way the front faces
+hang([
+    dict(name='shirt', size=(.85, .72), mat=red, normal=front, outline=SHIRT, pins=[((.5, .94), hook)]),
+    dict(name='jeans', size=(.5, 1.0), mat=denim, normal=front, outline=TROUSERS, bend=1.5, pins=[((.1, .98), peg_1), ((.9, .98), peg_2)]),
+    dict(name='towel', size=(.5, .9), mat=blue, normal=front, rail=(end_a, end_b, .42, .016)),
+], solids=[wall])
+drape([dict(name='dropped shirt', size=(.85, .72), at=(x, y), z=.14, rot=.4, mat=green, outline=SHIRT, squeeze=.92, bend=2)],
+      lumps=[(x - .12, y, .03, .14, .1, .07), (x + .12, y + .1, .02, .1, .12, .05)], solids=[floor])
+```
+
+- **Hook:** one pin at the collar or loop. **Line:** one pin per peg; pegs closer together than the cloth is wide make it sag. **Hanger:** three pins along each shoulder, following the slope of the hanger.
+- **Rail or chair back:** `rail` takes both ends, the height of the fold on the cloth, and the bar's radius.
+- **On a bed, chair seat or floor:** `drape()`, with that furniture in `solids`.
+
+| it looks | change |
+|---|---|
+| too stiff, too few folds | lower `bend`; for a hanging piece, move the pins closer together |
+| crinkled like paper | raise `bend` (2 for a shirt, up to 5 for heavy cloth), lower `ripple` |
+| smaller than in the footage | `squeeze` .92 to .95. In a test the default .82 shrank a dropped shirt to about half its width |
+| still swinging | more `steps`. At 100, trousers on a line were up to 7 cm from where they were at 160 |
+| through the wall | add the wall to `solids`, and check that the held spots are in front of it |
+
+A garment here is one layer of cloth, which is enough at room distance. The exact folds will not match the footage, because they depend on how the cloth fell. Match the outline, the length, the held spots and the direction of the main folds. Tag it `estimated`, and give the held spots as the basis if you measured them.
+
+Tried on Blender 5.3 on a made-up scene: a towel on a rail, shirts on a hook and a hanger, trousers on a line, and a shirt and trousers dropped on the floor. It has not been compared with real footage yet.
 
 ## Blender notes
 
