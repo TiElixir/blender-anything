@@ -14,6 +14,37 @@ class CameraPair(Scene):
         self.cam = {i: (np.array([offset + x, offset, 1.5]), R) for i, x in enumerate([-1.5, 1.5], 1)}
 
 
+class RadialDistortion(unittest.TestCase):
+    def test_floor_point_near_the_image_corner(self):
+        scene = CameraPair(0)
+        scene.f, scene.k1 = 610, -.1
+        # From camera 1 the tile is 2.7 m right, 2 m ahead and 1.5 m down.
+        u, v = 2.7 / 2, 1.5 / 2
+        scale = scene.f * (1 + scene.k1 * (u * u + v * v))
+        pixel = (640 + scale * u, 360 + scale * v)
+        with contextlib.redirect_stdout(io.StringIO()):
+            point, = scene.at_height('tile', 1, 0, pixel)
+        np.testing.assert_allclose(point, [1.2, 2, 0], rtol=0, atol=1e-7)
+
+    def test_ray_projects_back_to_its_pixel(self):
+        scene = CameraPair(0)
+        for k1 in (-.1, 0, .2):
+            scene.k1 = k1
+            for pixel in ((640, 360), (10, 20)):
+                with self.subTest(k1=k1, pixel=pixel):
+                    o, d = scene.ray(1, pixel)
+                    np.testing.assert_allclose(scene.px(1, o + d), pixel, rtol=0, atol=1e-8)
+
+    def test_barrel_distortion_stops_at_the_turning_point(self):
+        scene = CameraPair(0)
+        scene.f, scene.k1 = 600, -1 / 3
+        # r - r**3 / 3 peaks at r = 1, 400 px from the centre.
+        for x in (1040, 1100):
+            with self.subTest(x=x):
+                _, d = scene.ray(1, (x, 360))
+                np.testing.assert_allclose(d, np.array([1, 1, 0]) / np.sqrt(2), rtol=0, atol=1e-8)
+
+
 class Triangulation(unittest.TestCase):
     def test_translation_does_not_change_depth(self):
         # At 15 m, the target is 80 px either side of centre and 40 px above it.
