@@ -40,10 +40,21 @@ def read_ply(path):
         V = F = None; end = '>' if 'big' in fmt else '<'
         for name, n, props in els:
             lists = [p for p in props if isinstance(p[1], list)]
+            if name == 'face' and n:
+                if not lists: sys.exit(f'{path}: faces have no vertex index list')
+                indices = next((p for p, _ in lists if p in ('vertex_indices', 'vertex_index')), lists[0][0])
             if fmt == 'ascii':
                 rows = [f.readline().split() for _ in range(n)]
                 if name == 'vertex': names = [p[0] for p in props]; V = np.array(rows, float)[:, [names.index(c) for c in 'xyz']]
-                elif name == 'face' and n: F = np.concatenate([fan(np.array([r[1:1 + int(r[0])]], int)) for r in rows])
+                elif name == 'face' and n:
+                    faces = []
+                    for row in rows:
+                        i = 0
+                        for p, t in props:
+                            if p == indices: break
+                            i += 1 + int(row[i]) if isinstance(t, list) else 1
+                        faces.append(fan(np.array([row[i + 1:i + 1 + int(row[i])]], int)))
+                    F = np.concatenate(faces)
                 continue
             start = f.tell(); fields = []
             for p, t in props:                                                  # list lengths are taken from the first record and checked
@@ -54,9 +65,9 @@ def read_ply(path):
             d = np.dtype(fields); f.seek(start)
             if name == 'vertex': A = np.fromfile(f, d, n); V = np.stack([A[c] for c in 'xyz'], 1)
             elif name == 'face' and n:
-                A = np.fromfile(f, d, n); p = lists[0][0]
+                A = np.fromfile(f, d, n)
                 if any((A['n_' + q] != A['n_' + q][0]).any() for q, _ in lists): sys.exit(f'{path}: faces of mixed size; export triangles')
-                F = fan(A[p].astype(np.int64))
+                F = fan(A[indices].astype(np.int64))
             else: f.seek(start + n * d.itemsize)
     return V, F, '\n'.join(head)
 
