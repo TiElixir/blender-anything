@@ -266,7 +266,8 @@ def prepare(a):
             T = V[F[i:i + 2_000_000]]; e = T[:, [1, 2, 0]] - T; longest[i:i + len(T)] = np.sqrt((e ** 2).sum(-1).max(1)); area[i:i + len(T)] = np.linalg.norm(np.cross(e[:, 0], -e[:, 2]), axis=1) / 2
         if a.filler > 0:                                                        # photogrammetry closes unseen space with triangles metres wide
             keep = longest <= a.filler * np.median(longest); dropped = float(area[~keep].sum() / area.sum()); F, area = F[keep], area[keep]
-        del longest; used = V[F[::max(1, len(F) // 100_000), 0]]
+        # A triangulated polygon can share its first vertex across every face.
+        del longest; used = V[F[::max(1, len(F) // 100_000)].ravel()]
     else: used = V[::max(1, len(V) // 100_000)]
     extent = float(np.ptp(np.percentile(used, [1, 99], 0), axis=0).max())
     to_scale = a.scale is not None or kind == 'lidar'; unit = a.scale if a.scale is not None else 1.0 if to_scale else 8.0 / extent   # no size yet: pretend it is 8 m across
