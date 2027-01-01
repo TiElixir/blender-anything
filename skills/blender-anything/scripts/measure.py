@@ -11,7 +11,9 @@
     s.use_scan('work/scan'); s.scan('wall foot', 12, (300, 900))   # what a 3D scan has there (after scan.py align)
 
 Rays that are nearly parallel give a triangulation that looks precise and is not, so tri() prints the
-widest angle between them. Below about 5 degrees, use on() or at_height() instead.
+widest angle between them. Below about 5 degrees, use on() or at_height() instead. Those, and radius(),
+return None where the ray does not meet the surface in front of the camera, or only grazes it: a grazing
+meeting looks precise and is not either.
 """
 import json, math, os
 import numpy as np
@@ -42,8 +44,13 @@ class Scene:
 
     def _plane(self, name, frame, n, d, pts, tag):
         out = []
-        for p in pts: o, r = self.ray(frame, p); out.append(o + (d - n @ o) / (n @ r) * r)
-        print(f'{name:20s} {tag}', ' '.join(str(np.round(v, 3)) for v in out)); return out
+        for p in pts:
+            o, r = self.ray(frame, p); meet = n @ r; t = (d - n @ o) / meet if abs(meet) > .03 else -1
+            # The solver's place() refuses the same grazing meetings: at a shallow angle a
+            # pixel of marking error moves the point by metres, and behind the camera
+            # there is no point at all. Say so instead of printing a precise-looking one.
+            out.append(o + t * r if t > 0 else None)
+        print(f'{name:20s} {tag}', ' '.join('does not meet' if v is None else str(np.round(v, 3)) for v in out)); return out
 
     def at_height(self, name, frame, z, *pts): return self._plane(name, frame, np.array([0, 0, 1.0]), z, pts, f'z={z}')
 
@@ -70,7 +77,13 @@ class Scene:
 
     def radius(self, name, frame, xy, *pts):
         out = []
-        for p in pts: o, d = self.ray(frame, p); h = d[:2]; X = o + (np.array(xy) - o[:2]) @ h / (h @ h) * d; out.append((round(float(np.linalg.norm(X[:2] - xy)), 3), round(float(X[2]), 3)))
+        for p in pts:
+            o, d = self.ray(frame, p); h = d[:2]
+            # A near-vertical ray barely moves in xy, so where it passes the axis is
+            # guesswork, and an axis behind the camera has no meeting in front of it.
+            t = (np.array(xy) - o[:2]) @ h / (h @ h) if np.linalg.norm(h) > .03 else -1
+            if t <= 0: out.append(None); continue
+            X = o + t * d; out.append((round(float(np.linalg.norm(X[:2] - xy)), 3), round(float(X[2]), 3)))
         print(f'{name:20s} (radius, z)', out); return out
 
     def sun(self, name, tip, shadow):
