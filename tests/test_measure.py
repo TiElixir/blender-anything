@@ -74,4 +74,32 @@ class Triangulation(unittest.TestCase):
         self.assertIn('WEAK DEPTH', log.getvalue())
 
 
+class SurfaceMeetings(unittest.TestCase):
+    """A ray that misses a surface, meets it behind the camera, or only grazes it is not a measurement."""
+
+    def test_at_height_refuses_missed_behind_and_grazing_rays(self):
+        # Centre is horizontal and never meets z=0.76, above centre meets it behind the
+        # camera, and one pixel below centre grazes it 592 m away. Well below centre is
+        # an ordinary measurement and must not change.
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = CameraPair(0).at_height('desk corner', 1, .76, (640, 360), (640, 260), (640, 361), (640, 960))
+        self.assertEqual(out[:3], [None, None, None])
+        np.testing.assert_allclose(out[3], [-1.5, .987, .76], rtol=0, atol=1e-3)
+
+    def test_on_refuses_a_surface_behind_the_camera(self):
+        scene = CameraPair(0)
+        scene.s = {'surfaces': {'north': {'normal': [0, 1, 0], 'd': 5}, 'south': {'normal': [0, 1, 0], 'd': -5}}}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(scene.on('switch', 1, 'south', (640, 360)), [None])
+            np.testing.assert_allclose(scene.on('switch', 1, 'north', (640, 360))[0], [-1.5, 5, 1.5], rtol=0, atol=1e-9)
+
+    def test_radius_refuses_an_axis_behind_and_a_vertical_ray(self):
+        scene = CameraPair(0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(scene.radius('round table', 1, (0, -5), (640, 360)), [None])
+            self.assertEqual(scene.radius('round table', 1, (0, 5), (640, 360)), [(1.5, 1.5)])
+            scene.cam[1] = (np.array([0, 0, 3.0]), np.array([[1, 0, 0], [0, -1, 0], [0, 0, -1]]))
+            self.assertEqual(scene.radius('round table', 1, (0, 0), (640, 360)), [None])
+
+
 if __name__ == '__main__': unittest.main()
