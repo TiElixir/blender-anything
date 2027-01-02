@@ -28,9 +28,14 @@ def project(f, k1, size, pos, R, X):
 
 
 def ray(f, k1, size, pos, R, p):
-    u, v = (p[0] - size[0] / 2) / f, (p[1] - size[1] / 2) / f; a, b = u, v
-    for _ in range(6): k = 1 + k1 * (a * a + b * b); a, b = u / k, v / k
-    d = np.asarray(R).T @ np.array([a, b, 1.0]); return np.asarray(pos, float), d / np.linalg.norm(d)
+    u, v = (p[0] - size[0] / 2) / f, (p[1] - size[1] / 2) / f
+    # Invert the distorted radius rd = r + k1*r**3 using the triple-angle identities for sin and sinh.
+    # For k1 < 0 use the branch through the centre, clamping to its maximum at t = 1.
+    t = 1.5 * math.sqrt(3 * abs(k1)) * math.hypot(u, v)
+    if t == 0: scale = 1.0
+    elif k1 < 0: scale = 3 * math.sin(math.asin(min(t, 1.0)) / 3) / t
+    else: scale = 3 * math.sinh(math.asinh(t) / 3) / t
+    d = np.asarray(R).T @ np.array([u * scale, v * scale, 1.0]); return np.asarray(pos, float), d / np.linalg.norm(d)
 
 
 # ------------------------------------------------------------------ surfaces
