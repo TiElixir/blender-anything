@@ -43,6 +43,28 @@ def run(*args):
     return said.getvalue()
 
 
+class PlyFaces(unittest.TestCase):
+    def test_wall_with_material_and_texture_coordinates_before_indices(self):
+        # A 2 m square with one material and four UV pairs on its only face.
+        vertices = [(0, 0, 0), (2, 0, 0), (2, 0, 2), (0, 0, 2)]
+        face = (3, 8, 0, 0, 1, 0, 1, 1, 0, 1, 4, 0, 1, 2, 3)
+        for fmt in ('ascii', 'binary_little_endian', 'binary_big_endian'):
+            with self.subTest(fmt=fmt), tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, 'wall.ply')
+                with open(path, 'wb') as f:
+                    f.write((f'ply\nformat {fmt} 1.0\nelement vertex 4\nproperty float x\n'
+                             'property float y\nproperty float z\nelement face 1\nproperty uchar material_index\n'
+                             'property list uchar float texcoord\nproperty list uchar int vertex_indices\nend_header\n').encode())
+                    if fmt == 'ascii':
+                        for row in [*vertices, face]: f.write((' '.join(map(str, row)) + '\n').encode())
+                    else:
+                        endian = '<' if fmt == 'binary_little_endian' else '>'
+                        for v in vertices: f.write(struct.pack(endian + '3f', *v))
+                        f.write(struct.pack(endian + 'BB8fB4i', *face))
+                _, triangles, _ = scan.read_ply(path)
+                np.testing.assert_array_equal(triangles, [[0, 1, 2], [0, 2, 3]])
+
+
 class Scans(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
