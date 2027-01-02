@@ -51,7 +51,11 @@ def sheet(a):
         i = load(a.dir, n); i.thumbnail((a.width, a.width * 2)); ImageDraw.Draw(i).text((4, 4), f'#{n}', fill=(255, 255, 0)); out.append(i)
     per = a.cols * 3
     for p in range(0, len(out), per):
-        f = a.out if p == 0 else a.out.replace('.', f'_{p // per + 1}.'); tile(out[p:p + per], a.cols).save(f, quality=92); print(f)
+        f = a.out
+        if p:
+            stem, ext = os.path.splitext(a.out)
+            f = f'{stem}_{p // per + 1}{ext}'
+        tile(out[p:p + per], a.cols).save(f, quality=92); print(f)
 
 
 def grid(a):

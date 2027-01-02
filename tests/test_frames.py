@@ -81,4 +81,39 @@ class StagedFrames(unittest.TestCase):
     def test_unreadable_first_frame_keeps_previous_frames(self): self.check_failed_rerun(b'broken')
 
 
+class Sheets(unittest.TestCase):
+    def test_every_sheet_preserves_the_output_path(self):
+        cases = [
+            ('work', 'sheet.jpg', 'sheet'),
+            ('my.room', 'sheet.jpg', 'sheet'),
+            ('./work', 'sheet.png', 'sheet'),
+            ('work/../work', 'sheet.jpg', 'sheet'),
+            ('work', 'room.overview.jpg', 'room.overview'),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            fd = root / 'frames'; fd.mkdir()
+            for k in range(1, 8):
+                frames.Image.new('RGB', (16, 16), (k * 30, 0, 0)).save(fd / f'f_{k:03d}.jpg')
+            cwd = os.getcwd()
+            try:
+                os.chdir(d)
+                for folder, name, stem in cases:
+                    with self.subTest(folder=folder, name=name):
+                        Path(folder).mkdir(parents=True, exist_ok=True)
+                        ext = os.path.splitext(name)[1]
+                        out = folder + '/' + name
+                        said = io.StringIO()
+                        with contextlib.redirect_stdout(said):
+                            frames.sheet(argparse.Namespace(dir=str(fd), out=out, every=1, cols=1, width=16))
+                        expected = [out, f'{folder}/{stem}_2{ext}', f'{folder}/{stem}_3{ext}']
+                        self.assertEqual(said.getvalue().splitlines(), expected)
+                        for path in expected:
+                            with frames.Image.open(path) as im:
+                                self.assertEqual(im.format, 'PNG' if ext == '.png' else 'JPEG')
+                        for path in expected: os.remove(path)
+            finally:
+                os.chdir(cwd)
+
+
 if __name__ == '__main__': unittest.main()
